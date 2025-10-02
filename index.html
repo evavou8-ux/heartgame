@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Emil Catches Leah's Hearts</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; background: linear-gradient(#ff9a9e, #fad0c4); }
+    #startScreen, #endScreen {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      background: rgba(0,0,0,0.7); color: white; font-family: Arial, sans-serif;
+    }
+    #startScreen button, #endScreen button {
+      margin-top: 20px;
+      padding: 10px 20px;
+      font-size: 18px;
+      border: none;
+      border-radius: 8px;
+      background: #ff6b6b;
+      color: white;
+      cursor: pointer;
+    }
+    #endScreen { font-size: 24px; visibility: hidden; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <div id="startScreen">
+    <h1>Emil Catches Leah's Hearts</h1>
+    <p>Move Emil left and right using the arrow keys (or A/D).<br>
+       Catch falling hearts 💖 and black & white puppies 🐶 to gain points.<br>
+       Avoid textbooks 📚 (lose points) and clocks ⏰ (lose time).<br>
+       You have 1 minute to catch as many as you can!</p>
+    <button onclick="startGame()">Start</button>
+  </div>
+  <div id="endScreen"></div>
+  <audio id="bgm" src="tenerifesea.mp3" loop></audio>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let keys = {};
+    document.addEventListener('keydown', e => keys[e.key] = true);
+    document.addEventListener('keyup', e => keys[e.key] = false);
+
+    // Player (Emil)
+    const player = { x: 375, y: 520, w: 50, h: 70, speed: 7 };
+
+    // Falling items
+    const items = [];
+    const goodTypes = ["heart", "puppy"];
+    const badTypes = ["book", "clock"];
+
+    let score = 0;
+    let timeLeft = 60 * 60; // 60 seconds * 60fps
+    let running = false;
+
+    const bgm = document.getElementById("bgm");
+
+    function spawnItem() {
+      const type = Math.random() < 0.5 ? goodTypes[Math.floor(Math.random()*goodTypes.length)] : badTypes[Math.floor(Math.random()*badTypes.length)];
+      items.push({ x: Math.random()*750, y: -40, type: type, speed: 3 + Math.random()*3 });
+    }
+
+    function drawPlayer() {
+      // Simple cartoon Emil
+      // Head
+      ctx.fillStyle = "#f1c27d"; // skin
+      ctx.beginPath();
+      ctx.arc(player.x + player.w/2, player.y - 10, 20, 0, Math.PI*2);
+      ctx.fill();
+      // Glasses
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(player.x + 5, player.y - 25, 15, 15);
+      ctx.strokeRect(player.x + 30, player.y - 25, 15, 15);
+      ctx.beginPath();
+      ctx.moveTo(player.x + 20, player.y - 18);
+      ctx.lineTo(player.x + 30, player.y - 18);
+      ctx.stroke();
+      // Body scrubs
+      ctx.fillStyle = "#1e3a8a"; // navy scrubs
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      // White undershirt
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(player.x, player.y+50, player.w, 20);
+    }
+
+    function drawItem(item) {
+      ctx.font = "30px Arial";
+      if(item.type === "heart") {
+        ctx.fillText("💖", item.x, item.y);
+      } else if(item.type === "puppy") {
+        // black and white puppy emoji style
+        ctx.fillText("🐶", item.x, item.y);
+      } else if(item.type === "book") {
+        ctx.fillText("📚", item.x, item.y);
+      } else if(item.type === "clock") {
+        ctx.fillText("⏰", item.x, item.y);
+      }
+    }
+
+    function checkCollision(a, b) {
+      return a.x < b.x+30 && a.x+a.w > b.x && a.y < b.y+30 && a.y+a.h > b.y;
+    }
+
+    function update() {
+      ctx.clearRect(0,0,800,600);
+
+      // Move player
+      if(keys['ArrowLeft'] || keys['a']) player.x -= player.speed;
+      if(keys['ArrowRight'] || keys['d']) player.x += player.speed;
+      player.x = Math.max(0, Math.min(750, player.x));
+
+      // Spawn items
+      if(Math.random() < 0.03) spawnItem();
+
+      // Update items
+      for(let i=items.length-1; i>=0; i--) {
+        const item = items[i];
+        item.y += item.speed;
+        drawItem(item);
+
+        if(checkCollision(player, item)) {
+          if(item.type === "heart" || item.type === "puppy") score++;
+          if(item.type === "book") score--;
+          if(item.type === "clock") timeLeft -= 120; // lose 2 seconds
+          items.splice(i,1);
+        } else if(item.y > 600) {
+          items.splice(i,1);
+        }
+      }
+
+      drawPlayer();
+
+      // Timer and score
+      ctx.fillStyle = "#000";
+      ctx.font = "20px Arial";
+      ctx.fillText("Score: "+score, 20, 30);
+      ctx.fillText("Time: "+Math.ceil(timeLeft/60), 700, 30);
+
+      timeLeft--;
+      if(timeLeft <= 0) endGame();
+      else if(running) requestAnimationFrame(update);
+    }
+
+    function startGame() {
+      document.getElementById("startScreen").style.display = "none";
+      bgm.play().catch(err => console.log("Autoplay blocked, waiting for user interaction."));
+      running = true;
+      update();
+    }
+
+    function endGame() {
+      running = false;
+      document.getElementById("endScreen").style.visibility = "visible";
+      document.getElementById("endScreen").innerHTML = `
+        <p>You caught ${score} of Leah's hearts! 💖</p>
+        <p>No matter the score, you already have all of me. – Leah</p>
+      `;
+    }
+  </script>
+</body>
+</html>
